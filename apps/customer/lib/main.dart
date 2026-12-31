@@ -1,111 +1,37 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
-void main() => runApp(const HotpicoApp());
-
+const api = 'https://uhrqnahqxopxcoswzbtf.supabase.co/functions/v1/hotpico-api';
+const anon = 'sb_publishable_f_9SYMdF7UzwIKAQs0efGw_T5pnW3fk';
 const red = Color(0xFFD83A24);
-const names = ['پیتزا پپرونی', 'پیتزا مخصوص هات پیکو', 'پیتزا مرغ و قارچ', 'پیتزا سبزیجات'];
-const descriptions = ['پپرونی، پنیر موزارلا و سس مخصوص', 'ترکیب ویژه گوشت، قارچ و پنیر', 'مرغ مزه‌دار، قارچ تازه و پنیر', 'ذرت، زیتون، فلفل دلمه و قارچ'];
-const prices = [245000, 285000, 265000, 215000];
-String money(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',');
-
-class HotpicoApp extends StatelessWidget {
-  const HotpicoApp({super.key});
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false, title: 'هات پیکو',
-    theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: red), scaffoldBackgroundColor: const Color(0xFFFFF8F1)),
-    home: const Directionality(textDirection: TextDirection.rtl, child: CustomerHome()),
-  );
+String money(dynamic v) => (v is num ? v.toInt() : int.tryParse('$v') ?? 0).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',');
+Future<Map<String,dynamic>> call(Map<String,dynamic> body) async {
+ final r=await http.post(Uri.parse(api),headers:{'Content-Type':'application/json','apikey':anon},body:jsonEncode(body));
+ final d=jsonDecode(r.body) as Map<String,dynamic>;
+ if(r.statusCode>=400) throw Exception(d['error'] ?? 'خطا در ارتباط');
+ return d;
 }
-
-class CustomerHome extends StatefulWidget {
-  const CustomerHome({super.key});
-  @override
-  State<CustomerHome> createState() => _CustomerHomeState();
+Future<Map<String,dynamic>> catalog() async {
+ final r=await http.get(Uri.parse(api),headers:{'apikey':anon});
+ if(r.statusCode>=400) throw Exception('دریافت منو ناموفق بود');
+ return jsonDecode(r.body) as Map<String,dynamic>;
 }
-
-class _CustomerHomeState extends State<CustomerHome> {
-  final Map<int, int> cart = {};
-  int page = 0;
-  int get total => cart.entries.fold<int>(0, (sum, e) => sum + prices[e.key] * e.value);
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('هات پیکو 🍕', style: TextStyle(fontWeight: FontWeight.w900)),
-      actions: [IconButton(onPressed: tracking, icon: const Icon(Icons.receipt_long), tooltip: 'پیگیری سفارش')]),
-    body: page == 0 ? menu() : basket(),
-    bottomNavigationBar: NavigationBar(selectedIndex: page, onDestinationSelected: (v) => setState(() => page = v),
-      destinations: [const NavigationDestination(icon: Icon(Icons.home_outlined), label: 'منو'),
-        NavigationDestination(icon: Badge(isLabelVisible: cart.isNotEmpty, label: Text('${cart.values.fold<int>(0, (a, b) => a + b)}'), child: const Icon(Icons.shopping_bag_outlined)), label: 'سبد خرید')]),
-  );
-
-  Widget menu() => ListView(padding: const EdgeInsets.all(16), children: [
-    Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), gradient: const LinearGradient(colors: [red, Color(0xFF8F2118)])),
-      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('پیتزای داغ، حال خوب!', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
-        Text('طعم محبوبت رو انتخاب کن 🍕', style: TextStyle(color: Colors.white70)),
-        Align(alignment: Alignment.centerLeft, child: Icon(Icons.local_pizza, size: 65, color: Colors.white)),
-      ])),
-    const SizedBox(height: 20), const Text('منوی هات پیکو', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-    const SizedBox(height: 10),
-    ...List.generate(names.length, (i) => Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: const CircleAvatar(backgroundColor: Color(0xFFFFE6DF), child: Icon(Icons.local_pizza, color: red)),
-      title: Text(names[i], style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: Text('${descriptions[i]}\n${money(prices[i])} تومان'), isThreeLine: true,
-      trailing: IconButton.filled(onPressed: () => setState(() => cart[i] = (cart[i] ?? 0) + 1), icon: const Icon(Icons.add)),
-    ))),
-  ]);
-
-  Widget basket() => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('سبد خرید', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-    if (cart.isEmpty) const Padding(padding: EdgeInsets.all(30), child: Text('سبد خرید خالی است')),
-    ...cart.entries.map((e) => ListTile(title: Text(names[e.key]), subtitle: Text('${e.value} عدد'),
-      trailing: Text('${money(prices[e.key] * e.value)} تومان'))),
-    if (cart.isNotEmpty) ...[const Divider(), Text('جمع کل: ${money(total)} تومان', style: const TextStyle(fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12), FilledButton(onPressed: checkout, child: const Text('ادامه ثبت سفارش'))],
-  ]);
-
-  void checkout() => Navigator.push(context, MaterialPageRoute(builder: (_) => CheckoutPage(total: total)));
-
-  void tracking() {
-    final code = TextEditingController();
-    final phone = TextEditingController();
-    showDialog(context: context, builder: (_) => AlertDialog(title: const Text('پیگیری سفارش'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: code, decoration: const InputDecoration(labelText: 'کد پیگیری')),
-        TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))]));
-  }
+void main()=>runApp(const HotpicoApp());
+class HotpicoApp extends StatelessWidget { const HotpicoApp({super.key}); @override Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'هات پیکو',theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:red),scaffoldBackgroundColor:const Color(0xFFFFF8F1)),home:const Directionality(textDirection:TextDirection.rtl,child:Home())); }
+class Home extends StatefulWidget { const Home({super.key}); @override State<Home> createState()=>_HomeState(); }
+class _HomeState extends State<Home>{
+ Map<String,dynamic>? data; bool loading=true; String? error; final Map<String,int> cart={}; int tab=0;
+ List<dynamic> get products=>(data?['products'] as List? ?? []);
+ int get total=>cart.entries.fold(0,(s,e){final p=products.cast<Map>().firstWhere((x)=>x['id']==e.key,orElse:()=>{});return s+((p['price'] as num?)?.toInt()??0)*e.value;});
+ @override void initState(){super.initState();load();}
+ Future<void> load()async{try{final d=await catalog();if(mounted)setState(()=>data=d);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>loading=false);}}
+ @override Widget build(BuildContext c){final store=data?['store'] as Map?;return Scaffold(appBar:AppBar(title:Text(store?['store_name']??'هات پیکو 🍕',style:const TextStyle(fontWeight:FontWeight.w900)),actions:[IconButton(onPressed:track,icon:const Icon(Icons.receipt_long),tooltip:'پیگیری سفارش'),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(error!),FilledButton(onPressed:load,child:const Text('تلاش دوباره'))])):tab==0?menu(store):basket(store),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:[const NavigationDestination(icon:Icon(Icons.restaurant_menu),label:'منو'),NavigationDestination(icon:Badge(isLabelVisible:cart.isNotEmpty,label:Text('${cart.values.fold(0,(a,b)=>a+b)}'),child:const Icon(Icons.shopping_bag)),label:'سبد خرید') ]));}
+ Widget menu(Map? store)=>ListView(padding:const EdgeInsets.all(16),children:[Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(borderRadius:BorderRadius.circular(22),gradient:const LinearGradient(colors:[red,Color(0xFF8F2118)])),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('پیتزای داغ، حال خوب!',style:const TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.bold)),Text('${store?['city']??'رامهرمز'} · سفارش آنلاین',style:const TextStyle(color:Colors.white70)),const Align(alignment:Alignment.centerLeft,child:Icon(Icons.local_pizza,size:65,color:Colors.white))])),const SizedBox(height:18),Text(store?['is_open']==false?'فروشگاه فعلاً بسته است':'منوی هات پیکو',style:const TextStyle(fontSize:21,fontWeight:FontWeight.w900)),...products.map((p){final id=p['id'].toString();return Card(color:Colors.white,elevation:0,child:ListTile(leading:const CircleAvatar(backgroundColor:Color(0xFFFFE6DF),child:Icon(Icons.local_pizza,color:red)),title:Text(p['name']??'',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${p['description']??''}\n${money(p['price'])} تومان'),isThreeLine:true,trailing:IconButton.filled(onPressed:store?['is_open']==false?null:()=>setState(()=>cart[id]=(cart[id]??0)+1),icon:const Icon(Icons.add))));})]);
+ Widget basket(Map? store)=>ListView(padding:const EdgeInsets.all(16),children:[const Text('سبد خرید',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),if(cart.isEmpty)const Padding(padding:EdgeInsets.all(30),child:Text('سبد خرید خالی است')), ...cart.entries.map((e){final p=products.cast<Map>().firstWhere((x)=>x['id']==e.key,orElse:()=>{});return ListTile(title:Text(p['name']??'محصول'),subtitle:Text('${e.value} عدد'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text('${money((p['price'] as num? ?? 0)*e.value)} تومان'),IconButton(onPressed:()=>setState(()=>cart.remove(e.key)),icon:const Icon(Icons.delete_outline))]));}),if(cart.isNotEmpty)...[const Divider(),Text('جمع محصولات: ${money(total)} تومان',style:const TextStyle(fontWeight:FontWeight.bold)),FilledButton(onPressed:()=>checkout(store),child:const Text('ادامه ثبت سفارش'))]]);
+ Future<void> checkout(Map? store)async{final result=await Navigator.push<Map<String,dynamic>>(context,MaterialPageRoute(builder:(_)=>Checkout(total:total,fee:(store?['delivery_fee'] as num? ?? 0).toInt(),card:'${store?['card_number']??''}',holder:'${store?['card_holder']??''}',items:cart.entries.map((e)=>{'product_id':e.key,'quantity':e.value}).toList())));if(result!=null&&mounted){setState(()=>cart.clear());showDialog(context:context,builder:(_)=>AlertDialog(title:const Text('سفارش ثبت شد'),content:Text('کد پیگیری: ${result['tracking_code']}\nاین کد را برای پیگیری نگه دارید.'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('متوجه شدم'))]));}}
+ Future<void> track()async{final code=TextEditingController(),phone=TextEditingController();showDialog(context:context,builder:(_)=>AlertDialog(title:const Text('پیگیری سفارش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:code,decoration:const InputDecoration(labelText:'کد پیگیری')),TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'شماره موبایل'))]),actions:[TextButton(onPressed:()async{Navigator.pop(context);try{final d=await call({'action':'track_order','tracking_code':code.text,'customer_phone':phone.text});final o=d['order'];if(mounted)showDialog(context:context,builder:(_)=>AlertDialog(title:Text('وضعیت: ${o['status']}'),content:Text('مبلغ: ${money(o['total'])} تومان'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('بستن'))]));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('پیگیری'))]));}
 }
-
-class CheckoutPage extends StatefulWidget {
-  final int total;
-  const CheckoutPage({super.key, required this.total});
-  @override
-  State<CheckoutPage> createState() => _CheckoutPageState();
-}
-
-class _CheckoutPageState extends State<CheckoutPage> {
-  final name = TextEditingController(), phone = TextEditingController(), address = TextEditingController();
-  String receive = 'پیک', payment = 'کارت‌به‌کارت';
-  @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('ثبت سفارش')),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'نام مشتری')),
-      TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
-      const SizedBox(height: 12), const Text('روش دریافت'),
-      ...['پیک', 'تحویل حضوری'].map((v) => RadioListTile(title: Text(v), value: v, groupValue: receive, onChanged: (x) => setState(() => receive = x!))),
-      if (receive == 'پیک') TextField(controller: address, decoration: const InputDecoration(labelText: 'آدرس کامل')),
-      const Text('روش پرداخت'),
-      ...['کارت‌به‌کارت', 'پرداخت هنگام تحویل'].map((v) => RadioListTile(title: Text(v), value: v, groupValue: payment, onChanged: (x) => setState(() => payment = x!))),
-      Text('مبلغ محصولات: ${money(widget.total)} تومان'),
-      const SizedBox(height: 12),
-      FilledButton(onPressed: () {
-        if (name.text.trim().isEmpty || phone.text.trim().isEmpty || (receive == 'پیک' && address.text.trim().isEmpty)) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام، موبایل و آدرس لازم را وارد کنید.'))); return;
-        }
-        showDialog(context: context, builder: (_) => const AlertDialog(title: Text('اتصال سرویس لازم است'), content: Text('ظاهر اپ آماده است؛ ثبت آنلاین سفارش پس از اتصال سرویس امن فعال می‌شود.')));
-      }, child: const Text('ثبت سفارش')),
-    ]));
+class Checkout extends StatefulWidget{final int total,fee;final String card,holder;final List<Map<String,dynamic>> items;const Checkout({super.key,required this.total,required this.fee,required this.card,required this.holder,required this.items});@override State<Checkout> createState()=>_CheckoutState();}
+class _CheckoutState extends State<Checkout>{final name=TextEditingController(),phone=TextEditingController(),address=TextEditingController(),note=TextEditingController();String receive='delivery',payment='card_to_card';bool busy=false;@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('ثبت سفارش')),body:ListView(padding:const EdgeInsets.all(18),children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام مشتری')),TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'شماره موبایل')),const SizedBox(height:12),const Text('روش دریافت'),RadioListTile(value:'delivery',groupValue:receive,onChanged:(v)=>setState(()=>receive=v!),title:const Text('ارسال با پیک')),RadioListTile(value:'pickup',groupValue:receive,onChanged:(v)=>setState(()=>receive=v!),title:const Text('تحویل حضوری')),if(receive=='delivery')TextField(controller:address,decoration:const InputDecoration(labelText:'آدرس کامل')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات سفارش')),const Text('روش پرداخت'),RadioListTile(value:'card_to_card',groupValue:payment,onChanged:(v)=>setState(()=>payment=v!),title:const Text('کارت‌به‌کارت')),RadioListTile(value:'cash_on_delivery',groupValue:payment,onChanged:(v)=>setState(()=>payment=v!),title:const Text('پرداخت هنگام تحویل')),Text('مبلغ محصولات: ${money(widget.total)} تومان'),Text('هزینه ارسال: ${money(receive=='delivery'?widget.fee:0)} تومان'),Text('مبلغ نهایی: ${money(widget.total+(receive=='delivery'?widget.fee:0))} تومان',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),if(payment=='card_to_card'&&widget.card.isNotEmpty)Card(child:ListTile(title:Text(widget.card),subtitle:Text(widget.holder),leading:const Icon(Icons.credit_card))),const SizedBox(height:12),FilledButton(onPressed:busy?null:submit,child:Text(busy?'در حال ثبت...':'ثبت سفارش'))]));Future<void> submit()async{if(name.text.trim().length<2||phone.text.trim().length<8||(receive=='delivery'&&address.text.trim().length<5)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام، موبایل و آدرس را درست وارد کنید.')));return;}setState(()=>busy=true);try{final d=await call({'action':'create_order','customer_name':name.text,'customer_phone':phone.text,'fulfillment':receive,'delivery_address':address.text,'payment_method':payment,'customer_note':note.text,'items':widget.items});if(mounted)Navigator.pop(context,d['order']);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>busy=false);}}
 }
