@@ -1,82 +1,37 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-
-void main() => runApp(const AdminApp());
-const red = Color(0xFFD83A24);
-
-class AdminApp extends StatelessWidget {
-  const AdminApp({super.key});
-  @override
-  Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner: false, title: 'مدیریت هات پیکو',
-    theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: red), scaffoldBackgroundColor: const Color(0xFFFFF8F1)),
-    home: const Directionality(textDirection: TextDirection.rtl, child: AdminHome()));
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+const project='https://uhrqnahqxopxcoswzbtf.supabase.co';
+const api='$project/functions/v1/hotpico-api';
+const key='sb_publishable_f_9SYMdF7UzwIKAQs0efGw_T5pnW3fk';
+const red=Color(0xFFD83A24);
+String money(dynamic v)=>(v is num?v.toInt():int.tryParse('$v')??0).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(m)=>',');
+Future<Map<String,dynamic>> request(String action,[Map<String,dynamic> data=const{}])async{
+ final token=Supabase.instance.client.auth.currentSession?.accessToken;
+ final r=await http.post(Uri.parse(api),headers:{'Content-Type':'application/json','apikey':key,if(token!=null)'Authorization':'Bearer $token'},body:jsonEncode({'action':action,...data}));
+ final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode>=400)throw Exception(d['error']??'خطا');return d;
 }
-
-class AdminHome extends StatefulWidget {
-  const AdminHome({super.key});
-  @override
-  State<AdminHome> createState() => _AdminHomeState();
+Future<void> main()async{WidgetsFlutterBinding.ensureInitialized();await Supabase.initialize(url:project,anonKey:key);runApp(const AdminApp());}
+class AdminApp extends StatelessWidget{const AdminApp({super.key});@override Widget build(BuildContext c)=>MaterialApp(debugShowCheckedModeBanner:false,title:'مدیریت هات پیکو',theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:red),scaffoldBackgroundColor:const Color(0xFFFFF8F1)),home:const Directionality(textDirection:TextDirection.rtl,child:Gate()));}
+class Gate extends StatelessWidget{const Gate({super.key});@override Widget build(BuildContext c)=>Supabase.instance.client.auth.currentSession==null?const Login():const Dashboard();}
+class Login extends StatefulWidget{const Login({super.key});@override State<Login> createState()=>_LoginState();}
+class _LoginState extends State<Login>{final email=TextEditingController(),pass=TextEditingController(),name=TextEditingController(text:'مدیر');bool busy=false,register=false;String? err;
+ Future<void> go()async{setState(()=>busy=true);try{final a=Supabase.instance.client.auth;if(register){final r=await a.signUp(email:email.text.trim(),password:pass.text);if(r.session==null)throw Exception('حساب ساخته شد؛ ایمیل را تأیید کن و سپس وارد شو.');await request('admin_bootstrap',{'display_name':name.text});}else{await a.signInWithPassword(email:email.text.trim(),password:pass.text);try{await request('admin_bootstrap',{'display_name':name.text});}catch(_){}}if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const Dashboard()));}catch(e){setState(()=>err=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ @override Widget build(BuildContext c)=>Scaffold(body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Card(child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.local_pizza,size:55,color:red),const Text('مدیریت هات پیکو',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),TextField(controller:email,decoration:const InputDecoration(labelText:'ایمیل'),keyboardType:TextInputType.emailAddress),TextField(controller:pass,decoration:const InputDecoration(labelText:'رمز عبور'),obscureText:true),if(register)TextField(controller:name,decoration:const InputDecoration(labelText:'نام مدیر')),if(err!=null)Text(err!,style:const TextStyle(color:Colors.red)),const SizedBox(height:12),FilledButton(onPressed:busy?null:go,child:Text(busy?'لطفاً صبر کنید':register?'ساخت حساب مدیر':'ورود مدیر')),TextButton(onPressed:()=>setState(()=>register=!register),child:Text(register?'قبلاً حساب ساخته‌ام؛ ورود':'اولین بار است؛ ساخت حساب مدیر'))]))))));}
 }
-
-class _AdminHomeState extends State<AdminHome> {
-  int tab = 0;
-  bool isOpen = true;
-  final shop = TextEditingController(text: 'هات پیکو');
-  final city = TextEditingController(text: 'رامهرمز');
-  final fee = TextEditingController(text: '30000');
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('مدیریت هات پیکو', style: TextStyle(fontWeight: FontWeight.w900))),
-    body: [dashboard(), orders(), products(), settings()][tab],
-    bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v),
-      destinations: const [NavigationDestination(icon: Icon(Icons.dashboard), label: 'داشبورد'),
-        NavigationDestination(icon: Icon(Icons.receipt_long), label: 'سفارش‌ها'),
-        NavigationDestination(icon: Icon(Icons.restaurant_menu), label: 'محصولات'),
-        NavigationDestination(icon: Icon(Icons.settings), label: 'تنظیمات')]),
-  );
-
-  Widget dashboard() => ListView(padding: const EdgeInsets.all(16), children: [
-    Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(22)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('سلام مدیر هات پیکو 👋', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
-        Text(isOpen ? 'فروشگاه باز است' : 'فروشگاه تعطیل است', style: const TextStyle(color: Colors.white)),
-        Switch(value: isOpen, onChanged: (v) => setState(() => isOpen = v), activeColor: Colors.white),
-      ])),
-    const SizedBox(height: 16),
-    Wrap(spacing: 10, runSpacing: 10, children: [stat('سفارش جدید', '۰', Icons.notifications), stat('در حال آماده‌سازی', '۰', Icons.soup_kitchen),
-      stat('آماده تحویل', '۰', Icons.check_circle), stat('فروش امروز', '۰ تومان', Icons.payments)]),
-    const Card(child: ListTile(leading: Icon(Icons.cloud_outlined), title: Text('سرویس آنلاین هنوز متصل نیست'),
-      subtitle: Text('پس از راه‌اندازی API، سفارش‌ها و تغییرات بین دو اپ همگام می‌شوند.'))),
-  ]);
-
-  Widget stat(String title, String value, IconData icon) => SizedBox(width: MediaQuery.of(context).size.width / 2 - 22,
-    child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-      children: [Icon(icon, color: red), Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)), Text(title)]))));
-
-  Widget orders() => const Center(child: Padding(padding: EdgeInsets.all(24),
-    child: Text('سفارش‌ها پس از اتصال سرویس آنلاین اینجا نمایش داده می‌شوند.', textAlign: TextAlign.center)));
-
-  Widget products() => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('مدیریت محصولات', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-    ...['پیتزا پپرونی', 'پیتزا مخصوص هات پیکو', 'پیتزا مرغ و قارچ', 'پیتزا سبزیجات'].map((s) => Card(child: ListTile(
-      leading: const Icon(Icons.local_pizza, color: red), title: Text(s), trailing: const Icon(Icons.edit)))),
-    FilledButton.icon(onPressed: () => message('افزودن محصول با اتصال سرویس آنلاین فعال می‌شود.'),
-      icon: const Icon(Icons.add), label: const Text('افزودن محصول')),
-  ]);
-
-  Widget settings() => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('تنظیمات فروشگاه', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-    TextField(controller: shop, decoration: const InputDecoration(labelText: 'نام فروشگاه')),
-    TextField(controller: city, decoration: const InputDecoration(labelText: 'شهر')),
-    TextField(controller: fee, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'هزینه ثابت ارسال (تومان)')),
-    SwitchListTile(value: isOpen, onChanged: (v) => setState(() => isOpen = v), title: const Text('فروشگاه فعال است')),
-    const ListTile(leading: Icon(Icons.schedule), title: Text('ساعت کاری و تعطیلات')),
-    const ListTile(leading: Icon(Icons.credit_card), title: Text('اطلاعات کارت‌به‌کارت')),
-    const ListTile(leading: Icon(Icons.campaign), title: Text('بنرها و تبلیغات')),
-    const ListTile(leading: Icon(Icons.palette), title: Text('رنگ و ظاهر اپ مشتری')),
-    const ListTile(leading: Icon(Icons.delivery_dining), title: Text('پیک و زمان آماده‌سازی')),
-    FilledButton(onPressed: () => message('ذخیره آنلاین پس از اتصال سرویس امن فعال می‌شود.'), child: const Text('ذخیره تنظیمات')),
-  ]);
-
-  void message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+class Dashboard extends StatefulWidget{const Dashboard({super.key});@override State<Dashboard> createState()=>_DashboardState();}
+class _DashboardState extends State<Dashboard>{int tab=0;bool loading=true;String? error;Map<String,dynamic> store={};List<dynamic> orders=[],products=[];final shop=TextEditingController(),city=TextEditingController(),fee=TextEditingController(),card=TextEditingController(),holder=TextEditingController();
+ @override void initState(){super.initState();load();}
+ Future<void> load()async{setState(()=>loading=true);try{final d=await request('admin_orders');final c=await http.get(Uri.parse(api),headers:{'apikey':key});final cat=jsonDecode(c.body) as Map<String,dynamic>;store=(cat['store'] as Map?)?.cast<String,dynamic>()??{};orders=d['orders']??[];products=cat['products']??[];shop.text=store['store_name']??'هات پیکو';city.text=store['city']??'رامهرمز';fee.text='0';card.text=store['card_number']??'';holder.text=store['card_holder']??'';}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
+ Future<void> status(Map o,String value)async{try{await request('admin_update_status',{'order_id':o['id'],'status':value,'message':value});await load();}catch(e){msg(e.toString());}}
+ Future<void> save()async{try{await request('admin_save_settings',{'settings':{'store_name':shop.text,'city':city.text,'delivery_fee':int.tryParse(fee.text)??0,'card_number':card.text,'card_holder':holder.text}});msg('تنظیمات ذخیره شد');await load();}catch(e){msg(e.toString());}}
+ void msg(String s)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('مدیریت هات پیکو'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh)),IconButton(onPressed:()async{await Supabase.instance.client.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const Login()));},icon:const Icon(Icons.logout))]),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):tab==0?home():tab==1?orderList():tab==2?productList():settings(),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.dashboard),label:'داشبورد'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'سفارش‌ها'),NavigationDestination(icon:Icon(Icons.restaurant_menu),label:'محصولات'),NavigationDestination(icon:Icon(Icons.settings),label:'تنظیمات')]));}
+ Widget home()=>ListView(padding:const EdgeInsets.all(16),children:[Card(child:SwitchListTile(title:const Text('فروشگاه فعال است'),subtitle:Text(store['is_open']==true?'باز':'بسته'),value:store['is_open']==true,onChanged:(v)async{try{await request('admin_save_settings',{'settings':{'is_open':v}});await load();}catch(e){msg(e.toString());}})),Wrap(spacing:8,runSpacing:8,children:[stat('کل سفارش‌ها','${orders.length}'),stat('در انتظار بررسی','${orders.where((o)=>o['status']=='awaiting_admin').length}'),stat('آماده‌سازی','${orders.where((o)=>o['status']=='preparing').length}')]),const ListTile(title:Text('آخرین سفارش‌ها',style:TextStyle(fontWeight:FontWeight.bold))),...orders.take(5).map((o)=>ListTile(title:Text(o['customer_name']??''),subtitle:Text('${o['tracking_code']} · ${o['status']}'),trailing:Text('${money(o['total'])} تومان')))]);
+ Widget stat(String t,String v)=>SizedBox(width:MediaQuery.of(context).size.width/2-24,child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Text(v,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:20)),Text(t)]))));
+ Widget orderList()=>orders.isEmpty?const Center(child:Text('هنوز سفارشی ثبت نشده است')):ListView(children:orders.map((o){final items=o['order_items'] as List? ??[];return Card(margin:const EdgeInsets.all(8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${o['customer_name']} · ${o['customer_phone']}',style:const TextStyle(fontWeight:FontWeight.bold)),Text('کد: ${o['tracking_code']}'),Text('مبلغ: ${money(o['total'])} تومان · ${o['fulfillment']=='pickup'?'حضوری':'پیک'}'),Text(items.map((x)=>'${x['product_name']} × ${x['quantity']}').join('، ')),if((o['delivery_address']??'').toString().isNotEmpty)Text('آدرس: ${o['delivery_address']}'),DropdownButton<String>(isExpanded:true,value:['awaiting_admin','accepted','preparing','ready','out_for_delivery','completed','rejected','cancelled'].contains(o['status'])?o['status']:null,items:const[DropdownMenuItem(value:'awaiting_admin',child:Text('در انتظار بررسی')),DropdownMenuItem(value:'accepted',child:Text('تأیید سفارش')),DropdownMenuItem(value:'preparing',child:Text('در حال آماده‌سازی')),DropdownMenuItem(value:'ready',child:Text('آماده تحویل')),DropdownMenuItem(value:'out_for_delivery',child:Text('تحویل به پیک')),DropdownMenuItem(value:'completed',child:Text('تحویل‌شده')),DropdownMenuItem(value:'rejected',child:Text('رد سفارش')),DropdownMenuItem(value:'cancelled',child:Text('لغو'))],onChanged:(v){if(v!=null)status(o,v);})])));}).toList());
+ Widget productList()=>ListView(padding:const EdgeInsets.all(12),children:[FilledButton.icon(onPressed:()=>editProduct(),icon:const Icon(Icons.add),label:const Text('افزودن محصول')),...products.map((p)=>Card(child:ListTile(title:Text(p['name']??''),subtitle:Text('${money(p['price'])} تومان'),trailing:IconButton(icon:const Icon(Icons.edit),onPressed:()=>editProduct(p)))))]);
+ Future<void> editProduct([Map? p])async{final n=TextEditingController(text:p?['name']??''),d=TextEditingController(text:p?['description']??''),price=TextEditingController(text:'${p?['price']??''}');await showDialog(context:context,builder:(_)=>AlertDialog(title:Text(p==null?'محصول جدید':'ویرایش محصول'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام')),TextField(controller:d,decoration:const InputDecoration(labelText:'توضیحات')),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت تومان'))]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('لغو')),FilledButton(onPressed:()async{try{await request('admin_save_product',{'product':{'id':p?['id'],'name':n.text,'description':d.text,'price':int.tryParse(price.text)??-1}});if(mounted)Navigator.pop(context);await load();}catch(e){msg(e.toString());}},child:const Text('ذخیره'))]));}
+ Widget settings()=>ListView(padding:const EdgeInsets.all(16),children:[TextField(controller:shop,decoration:const InputDecoration(labelText:'نام فروشگاه')),TextField(controller:city,decoration:const InputDecoration(labelText:'شهر')),TextField(controller:fee,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'هزینه ارسال (تومان)')),TextField(controller:holder,decoration:const InputDecoration(labelText:'نام صاحب کارت')),TextField(controller:card,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'شماره کارت')),const SizedBox(height:12),FilledButton(onPressed:save,child:const Text('ذخیره تنظیمات'))]);
 }
